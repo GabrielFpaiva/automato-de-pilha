@@ -1,71 +1,57 @@
-# Projeto 01: Linguagens Regulares (LFC / UFPB)
+# Projeto 02: Autômato de Pilha (LFC / UFPB)
 
-Aplicação web interativa desenvolvida para a Unidade 1 da disciplina **Linguagens Formais e Computabilidade** (Prof. Andrei Formiga, UFPB), cobrindo os conceitos e algoritmos de **Autômatos Finitos (Determinísticos e Não-Determinísticos)** e **Expressões Regulares**.
+Simulador de autômatos de pilha não-determinísticos, feito para a opção 2.1 do Projeto 2 de **Linguagens Formais e Computabilidade** (Prof. Andrei Formiga, UFPB).
 
----
+Você desenha o autômato (ou carrega um exemplo ou um JSON), digita uma cadeia e anda passo a passo. Em cada passo a tela mostra todas as cópias do autômato que estão rodando, cada uma com o seu estado, o que falta ler da entrada e a sua própria pilha. A notação segue o Sipser (seção 2.2): a transição `a, X → YZ` lê `a`, desempilha `X` e empilha `YZ`, com `Y` ficando no topo. A cadeia é aceita se alguma cópia termina de ler a entrada num estado de aceitação.
 
-## Funcionalidades Implementadas (Mapeamento com o PDF)
+## Como rodar
 
-1. **Simuladores de AFD e AFN (`src/core/simulator.ts`, Seção 2.1):**
-   - **Simulador de AFD:** mantém e exibe explicitamente (1) o estado atual do autômato e (2) os símbolos restantes da cadeia de entrada, avançando símbolo a símbolo pela função de transição $\delta(q, a)$.
-   - **Simulador de AFN / AFN-$\varepsilon$:** mantém a lista explícita de **cópias paralelas do autômato** em execução (incluindo o fecho-$\varepsilon$), mostrando a criação e o histórico de cada cópia a cada símbolo lido.
-   - **Importação e Exportação JSON:** compatível diretamente com o formato especificado na página 3 do PDF:
-     ```json
-     {
-       "q0" : { "a" : "q1", "b" : "q0" },
-       "q1" : { "a" : "q0", "b" : "q1" }
-     }
-     ```
-     Esse formato não diz qual estado é inicial nem quais são de aceitação. Na importação, o primeiro estado vira o inicial e o último vira o de aceitação; dá para mudar no editor, ou declarar no próprio JSON com os campos opcionais `"_initial": "q0"` e `"_accepting": ["q1"]`. Para AFN, o destino pode ser uma lista (`"a": ["q0", "q1"]`) e `"ε"` é aceito como símbolo.
-
-2. **Editor Gráfico para Autômatos (`src/components/AutomatonCanvas.tsx` & `src/core/svgExport.ts`, Seção 2.2):**
-   - Criação visual de estados, adição de transições (incluindo movimentos vazios $\varepsilon$), marcação de estado inicial e estados de aceitação, e reposicionamento por arrasto ou *Auto-Layout*.
-   - Exportação em **JSON** (formato do PDF) e **SVG vetorial** (pronto para uso em documentos e relatórios).
-
-3. **Conversão de AFN para AFD (`src/core/nfaToDfa.ts`, Seção 2.3):**
-   - Dividida nos dois algoritmos clássicos:
-     1. **Remoção de movimentos vazios ($\varepsilon$-transições):** calcula $\varepsilon\text{-fecho}(q)$ para cada estado e gera um AFN equivalente sem $\varepsilon$.
-     2. **Construção de Subconjuntos (Rabin-Scott):** converte o AFN sem $\varepsilon$ para um AFD equivalente, exibindo a tabela de macro-estados e verificando a equivalência sobre uma bateria de cadeias de teste.
-
-4. **Minimização de AFDs (`src/core/minimizeDfa.ts`, Seção 2.4):**
-   - Remove estados inalcançáveis via busca em largura (BFS).
-   - Executa o refinamento sucessivo de partições ($P_0, P_1, \dots$) e gera a tabela de pares distinguíveis (Myhill-Nerode), exibindo o AFD original e o AFD minimizado lado a lado.
-
-5. **Conversão de Expressões Regulares para AFN (`src/core/regexToNfa.ts`, Seção 2.5):**
-   - Parser com inserção explícita de concatenação (`.`), conversão para notação pós-fixa (*Shunting-Yard*) e árvore sintática (AST).
-   - **Construção de Thompson** passo a passo ($\text{ER} \to \text{AFN-}\varepsilon$).
-
-6. **Conversão de AFN para Expressão Regular (`src/core/nfaToRegex.ts`, Seção 2.6):**
-   - Algoritmo de **Eliminação de Estados** em AFN Generalizado (GNFA), exibindo a fórmula $R'_{ij} = R_{ij} \cup R_{ik}(R_{kk})^*R_{kj}$ a cada estado eliminado.
-
-7. **Implementação de Expressões Regulares (`src/core/regexEngine.ts`, Seção 2.7):**
-   - Implementa e compara na mesma tela as **duas técnicas** descritas na página 5 do PDF:
-     1. **Sequência de conversões:** $\text{ER} \to \text{AFN-}\varepsilon \to \text{AFN} \to \text{AFD} \to \text{AFD Minimizado}$ + simulação direta em tempo $O(|w|)$ sem backtracking.
-     2. **Interpretação direta da ER com Backtracking:** registra cada tentativa e cada recuo (*backtrack*) realizado na árvore da expressão.
-   - Inclui ferramenta de **busca de padrões em texto livre** com destaque visual dos casamentos.
-
----
-
-## Como Executar e Testar
+Precisa do [Bun](https://bun.sh).
 
 ```bash
-# Instalar dependências
 bun install
-
-# Rodar a suíte de testes automatizados
-bun test
-
-# Iniciar o servidor de desenvolvimento web
-bun run dev
+bun test      # testes do núcleo (src/core)
+bun run dev   # abre o simulador no navegador
 ```
 
-## Uso de Ferramentas Baseadas em LLMs (Seção 1.1)
+## Exemplos prontos
 
-Projeto individual, feito por Gabriel Fernandes Paiva. Usei um agente de codificação baseado em
-LLM para o design da interface (`src/components/`) e como apoio no código. As funções dos
-algoritmos e a lógica (`src/core/`) foram feitas por mim, com a IA como apoio.
+| Exemplo | Linguagem | O que mostra |
+|---|---|---|
+| aⁿbⁿ | n `a` seguidos de n `b` (Sipser, ex. 2.14) | pilha como contador, `$` marcando o fundo |
+| Parênteses balanceados | `()`, `(())()`… | o mesmo truque com outro alfabeto |
+| Palíndromos de tamanho par | w seguido de w ao contrário (Sipser, ex. 2.18) | não-determinismo: o autômato "chuta" o meio e cada chute vira uma cópia |
 
-A verificação não depende só de exemplos escolhidos à mão: `src/core/equivalence.test.ts` compara
-cinco caminhos (AFN de Thompson, AFD por subconjuntos, AFD minimizado, interpretador com
-backtracking e a ER obtida de volta por eliminação de estados) contra o `RegExp` nativo do
-JavaScript, em todas as cadeias sobre {a, b} até tamanho 6, para 13 ERs fixas e 200 aleatórias.
+## Formato do JSON
+
+```json
+{
+  "inicial": "q1",
+  "aceitacao": ["q1", "q4"],
+  "transicoes": [
+    { "de": "q1", "le": "", "desempilha": "", "empilha": "$", "para": "q2" },
+    { "de": "q2", "le": "a", "desempilha": "", "empilha": "a", "para": "q2" }
+  ]
+}
+```
+
+Campo vazio (`""`) ou `"ε"` significa ε. Cada caractere de `empilha` é um símbolo da pilha, e o primeiro fica no topo. Um estado que aparece só em `para` é criado na importação.
+
+## Limites
+
+Um autômato de pilha pode rodar para sempre (por exemplo, um laço de transições vazias que só empilha). Por isso o simulador para depois de 200 passos ou 500 cópias ao mesmo tempo e responde **inconclusivo**: ele não achou uma cópia que aceite, mas também não provou que nenhuma vai aceitar. Cópias iguais (mesmo estado, mesma posição na entrada e mesma pilha) viram uma só.
+
+## Estrutura
+
+- `src/core/pda.ts`: a simulação (`simulatePda`), passo a passo, com todas as cópias.
+- `src/core/pda.test.ts`: os testes da simulação, com os exemplos do Sipser.
+- `src/core/types.ts`: tipos do autômato e o rótulo `a, X → YZ` (montar e ler).
+- `src/core/pdaJson.ts`: importação e exportação do JSON.
+- `src/core/presets.ts`: os três exemplos.
+- `src/components/`: editor gráfico e painel de simulação.
+
+## Uso de LLMs
+
+- **Núcleo da simulação** (`simulatePda`, em `src/core/pda.ts`): escrito por mim, sem IA.
+- **Testes, adaptação da interface e JSON**: feitos com um agente de IA (Claude Code). Eu decidi as regras da simulação e os exemplos; o agente escreveu os testes a partir delas, trocou o editor e o painel do Projeto 1 para transições de pilha e fez a importação e exportação do JSON.
+- **Editor gráfico e estrutura da tela**: herdados do meu Projeto 1 (Linguagens Regulares), cuja interface já tinha sido feita com ajuda de IA.
