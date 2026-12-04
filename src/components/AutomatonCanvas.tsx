@@ -1,15 +1,3 @@
-import {
-  CheckCircle2,
-  CirclePlus,
-  Download,
-  FileCode2,
-  GitCommitHorizontal,
-  LayoutGrid,
-  MousePointer,
-  Play,
-  Trash2,
-  Upload,
-} from 'lucide-react'
 import React, { useRef, useState } from 'react'
 import { fromPdaJson, toPdaJson } from '../core/pdaJson'
 import { exportAutomatonToSvg } from '../core/svgExport'
@@ -21,44 +9,63 @@ import {
   parseTransitionLabel,
   transitionLabel,
 } from '../core/types'
+import { LANE_COLORS } from './laneColor'
 
 export type EditorTool = 'select' | 'add-state' | 'add-transition'
 
-interface AutomatonCanvasProps {
-  automaton: Automaton
-  onChange?: (next: Automaton) => void
-  readOnly?: boolean
-  activeStateIds?: string[]
-  activeTransitionIds?: string[]
-  height?: number
-  title?: string
+/** Onde uma cópia está, a seta que ela acabou de usar e a cor dela. */
+export interface CopyMark {
+  stateId: string
+  transitionId: string | null
+  color: string
+  dead: boolean
 }
 
-const RADIUS = 28
+interface AutomatonCanvasProps {
+  automaton: Automaton
+  onChange: (next: Automaton) => void
+  marks: CopyMark[]
+  hint: string
+}
 
-const EdgeLabel: React.FC<{ lines: string[]; x: number; top: number; active: boolean }> = ({ lines, x, top, active }) => (
-  <text
-    x={x}
-    y={top + 3}
-    textAnchor="middle"
-    className={`text-xs font-mono font-semibold ${active ? 'fill-neutral-900' : 'fill-neutral-800'}`}
-  >
+const RADIUS = 30
+const WIDTH = 860
+const HEIGHT = 380
+const INK = '#2b2f33'
+const IDLE = '#7d878e'
+
+/** Fatia `i` de `n` de um círculo: um estado com várias cópias mostra a cor de todas. */
+function slicePath(x: number, y: number, r: number, i: number, n: number): string {
+  const at = (k: number) => `${x + r * Math.sin((2 * Math.PI * k) / n)} ${y - r * Math.cos((2 * Math.PI * k) / n)}`
+  return `M ${x} ${y} L ${at(i)} A ${r} ${r} 0 ${n === 2 ? 1 : 0} 1 ${at(i + 1)} Z`
+}
+
+const EdgeLabel: React.FC<{ lines: string[]; x: number; y: number; width: number; colorOf: (label: string) => string | undefined }> = ({
+  lines, x, y, width, colorOf,
+}) => (
+  <>
+    <rect x={x - width / 2} y={y - lines.length * 9} width={width} height={lines.length * 18} fill="var(--color-board)" />
     {lines.map((line, i) => (
-      <tspan key={line} x={x} dy={i === 0 ? 12 : 15}>
+      <text
+        key={line}
+        x={x}
+        y={y - lines.length * 9 + i * 18 + 14}
+        textAnchor="middle"
+        fontSize={16}
+        fontWeight={colorOf(line) ? 800 : 500}
+        fill={colorOf(line) ?? INK}
+      >
         {line}
-      </tspan>
+      </text>
     ))}
-  </text>
+  </>
 )
 
 export const AutomatonCanvas: React.FC<AutomatonCanvasProps> = ({
   automaton,
   onChange,
-  readOnly = false,
-  activeStateIds = [],
-  activeTransitionIds = [],
-  height = 430,
-  title,
+  marks,
+  hint,
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null)
   const [tool, setTool] = useState<EditorTool>('select')
@@ -75,25 +82,20 @@ export const AutomatonCanvas: React.FC<AutomatonCanvasProps> = ({
   const [jsonText, setJsonText] = useState('')
   const [jsonError, setJsonError] = useState<string | null>(null)
 
-  const activeSet = new Set(activeStateIds)
   const stateMap = new Map(automaton.states.map((s) => [s.id, s]))
-
-  const isEdgeActive = (ids: string[]) => ids.some((id) => activeTransitionIds.includes(id))
 
   const getSvgCoords = (e: React.MouseEvent<SVGSVGElement>) => {
     const svg = svgRef.current
     if (!svg) return { x: 0, y: 0 }
     const rect = svg.getBoundingClientRect()
-    const scaleX = 860 / rect.width
-    const scaleY = height / rect.height
+    const scale = WIDTH / rect.width
     return {
-      x: Math.round((e.clientX - rect.left) * scaleX),
-      y: Math.round((e.clientY - rect.top) * scaleY),
+      x: Math.round((e.clientX - rect.left) * scale),
+      y: Math.round((e.clientY - rect.top) * scale),
     }
   }
 
   const handleCanvasClick = (e: React.MouseEvent<SVGSVGElement>) => {
-    if (readOnly || !onChange) return
     if (e.target !== svgRef.current && (e.target as SVGElement).tagName !== 'rect') {
       return
     }
@@ -113,7 +115,7 @@ export const AutomatonCanvas: React.FC<AutomatonCanvasProps> = ({
             id: newId,
             label: newId,
             x: Math.max(50, Math.min(810, x)),
-            y: Math.max(50, Math.min(height - 50, y)),
+            y: Math.max(50, Math.min(HEIGHT - 50, y)),
             isInitial: automaton.states.length === 0,
             isAccepting: false,
           },
@@ -129,7 +131,6 @@ export const AutomatonCanvas: React.FC<AutomatonCanvasProps> = ({
 
   const handleStateMouseDown = (e: React.MouseEvent, stateId: string) => {
     e.stopPropagation()
-    if (readOnly || !onChange) return
 
     if (tool === 'select') {
       setSelectedStateId(stateId)
@@ -139,14 +140,15 @@ export const AutomatonCanvas: React.FC<AutomatonCanvasProps> = ({
         setTransitionSourceId(stateId)
       } else {
         setPendingTransitionTarget({ from: transitionSourceId, to: stateId })
-        setSymbolInput('a')
+        setSymbolInput('a, ε → A')
+        setTransitionError(null)
         setTransitionSourceId(null)
       }
     }
   }
 
   const handleMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
-    if (!draggingStateId || readOnly || !onChange) return
+    if (!draggingStateId) return
     const { x, y } = getSvgCoords(e)
     onChange({
       ...automaton,
@@ -155,7 +157,7 @@ export const AutomatonCanvas: React.FC<AutomatonCanvasProps> = ({
           ? {
               ...s,
               x: Math.max(45, Math.min(815, x)),
-              y: Math.max(45, Math.min(height - 45, y)),
+              y: Math.max(45, Math.min(HEIGHT - 45, y)),
             }
           : s,
       ),
@@ -168,7 +170,7 @@ export const AutomatonCanvas: React.FC<AutomatonCanvasProps> = ({
 
   const confirmAddTransition = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!pendingTransitionTarget || !onChange) return
+    if (!pendingTransitionTarget) return
     let parts: ReturnType<typeof parseTransitionLabel>
     try {
       parts = parseTransitionLabel(symbolInput)
@@ -201,7 +203,6 @@ export const AutomatonCanvas: React.FC<AutomatonCanvasProps> = ({
   }
 
   const toggleInitial = (stateId: string) => {
-    if (!onChange) return
     onChange({
       ...automaton,
       states: automaton.states.map((s) => ({
@@ -212,7 +213,6 @@ export const AutomatonCanvas: React.FC<AutomatonCanvasProps> = ({
   }
 
   const toggleAccepting = (stateId: string) => {
-    if (!onChange) return
     onChange({
       ...automaton,
       states: automaton.states.map((s) =>
@@ -222,7 +222,6 @@ export const AutomatonCanvas: React.FC<AutomatonCanvasProps> = ({
   }
 
   const deleteState = (stateId: string) => {
-    if (!onChange) return
     onChange({
       ...automaton,
       states: automaton.states.filter((s) => s.id !== stateId),
@@ -234,7 +233,6 @@ export const AutomatonCanvas: React.FC<AutomatonCanvasProps> = ({
   }
 
   const deleteEdgeGroup = (from: string, to: string) => {
-    if (!onChange || readOnly) return
     onChange({
       ...automaton,
       transitions: automaton.transitions.filter(
@@ -244,7 +242,7 @@ export const AutomatonCanvas: React.FC<AutomatonCanvasProps> = ({
   }
 
   const handleDownloadSvg = () => {
-    const svgContent = exportAutomatonToSvg(automaton, 860, height)
+    const svgContent = exportAutomatonToSvg(automaton, WIDTH, HEIGHT)
     const blob = new Blob([svgContent], { type: 'image/svg+xml;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -261,7 +259,6 @@ export const AutomatonCanvas: React.FC<AutomatonCanvasProps> = ({
   }
 
   const handleImportJson = () => {
-    if (!onChange) return
     try {
       const imported = fromPdaJson(jsonText)
       onChange(imported)
@@ -276,505 +273,277 @@ export const AutomatonCanvas: React.FC<AutomatonCanvasProps> = ({
 
   const selectedState = automaton.states.find((s) => s.id === selectedStateId)
 
+  const tools: Array<[EditorTool, string]> = [
+    ['select', 'Mover'],
+    ['add-state', 'Novo estado'],
+    ['add-transition', 'Nova seta'],
+  ]
+  const textButton = 'text-faded underline-offset-4 hover:text-ink hover:underline'
+  const smallButton = 'rounded-md border-2 border-ink px-2.5 py-0.5 font-semibold'
+  const sourceLabel = transitionSourceId ? stateMap.get(transitionSourceId)?.label : null
+  const toolHint =
+    tool === 'add-state'
+      ? 'Clique num lugar vazio do quadro para criar o estado.'
+      : tool === 'add-transition'
+        ? sourceLabel
+          ? `Saindo de ${sourceLabel}. Agora clique no estado de destino.`
+          : 'Clique no estado de onde a seta sai.'
+        : hint
+
   return (
-    <div className="rounded-xl border border-neutral-200 bg-white/90 shadow-lg overflow-hidden">
-      {/* Barra de ferramentas superior */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 bg-white px-3.5 py-2.5">
-        <div className="flex items-center gap-1.5">
-          {title ? (
-            <span className="text-xs font-semibold text-neutral-700 px-1">
-              {title}
-            </span>
-          ) : null}
-
-          {!readOnly && onChange && (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  setTool('select')
-                  setTransitionSourceId(null)
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
-                  tool === 'select'
-                    ? 'bg-neutral-900 text-white shadow-sm'
-                    : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
-                }`}
-              >
-                <MousePointer className="h-3.5 w-3.5" />
-                Mover
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setTool('add-state')
-                  setTransitionSourceId(null)
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
-                  tool === 'add-state'
-                    ? 'bg-neutral-900 text-white shadow-sm'
-                    : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
-                }`}
-              >
-                <CirclePlus className="h-3.5 w-3.5" />
-                + Estado
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setTool('add-transition')
-                  setTransitionSourceId(null)
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
-                  tool === 'add-transition'
-                    ? 'bg-neutral-900 text-white shadow-sm'
-                    : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
-                }`}
-              >
-                <GitCommitHorizontal className="h-3.5 w-3.5" />
-                + Transição
-              </button>
-            </>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          {!readOnly && onChange && (
-            <button
-              type="button"
-              onClick={() => onChange(autoLayoutAutomaton(automaton, 860, height))}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-100 px-2.5 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-200"
-              title="Organizar estados automaticamente"
-            >
-              <LayoutGrid className="h-3.5 w-3.5" />
-              Organizar
+    <div>
+      <div className="min-h-10">
+        {pendingTransitionTarget ? (
+          <form onSubmit={confirmAddTransition} className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-2">
+              Seta de {stateMap.get(pendingTransitionTarget.from)?.label} para{' '}
+              {stateMap.get(pendingTransitionTarget.to)?.label} (lê, desempilha → empilha)
+              <input
+                type="text"
+                value={symbolInput}
+                onChange={(e) => setSymbolInput(e.target.value)}
+                placeholder="a, X → YZ"
+                className="h-9 w-40 rounded-md border-2 border-ink bg-white px-2 text-lg"
+                autoFocus
+              />
+            </label>
+            <button type="button" onClick={() => setSymbolInput((v) => v + EPSILON)} className={smallButton}>
+              Pôr {EPSILON}
             </button>
-          )}
-          <button
-            type="button"
-            onClick={openJsonModal}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-100 px-2.5 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-200"
-          >
-            <FileCode2 className="h-3.5 w-3.5 text-neutral-900" />
-            JSON
-          </button>
-          <button
-            type="button"
-            onClick={handleDownloadSvg}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-100 px-2.5 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-200"
-          >
-            <Download className="h-3.5 w-3.5 text-neutral-900" />
-            Exportar SVG
-          </button>
-        </div>
-      </div>
-
-      {/* Dica contextual da ferramenta ativa */}
-      {!readOnly && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-300 bg-neutral-50/60 px-3.5 py-1.5 text-xs text-neutral-500">
-          <div>
-            {tool === 'select' &&
-              'Dica: Arraste estados para posicioná-los. Clique em um estado para definir Inicial / Aceitação ou excluir.'}
-            {tool === 'add-state' &&
-              'Dica: Clique em qualquer ponto vazio do quadro abaixo para criar um novo estado.'}
-            {tool === 'add-transition' &&
-              (transitionSourceId
-                ? `Origem selecionada (${stateMap.get(transitionSourceId)?.label}). Agora clique no estado de destino.`
-                : 'Dica: Clique no estado de origem e em seguida no estado de destino.')}
-          </div>
-
-          {selectedState && (
-            <div className="flex items-center gap-2">
-              <span className="font-semibold text-neutral-900">
-                Estado {selectedState.label}:
-              </span>
-              <button
-                type="button"
-                onClick={() => toggleInitial(selectedState.id)}
-                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium ${
-                  selectedState.isInitial
-                    ? 'bg-neutral-100 text-neutral-900 border border-neutral-300'
-                    : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
-                }`}
-              >
-                <Play className="h-3 w-3" />
-                Inicial
-              </button>
-              <button
-                type="button"
-                onClick={() => toggleAccepting(selectedState.id)}
-                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium ${
-                  selectedState.isAccepting
-                    ? 'bg-neutral-100 text-neutral-900 border border-neutral-300'
-                    : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
-                }`}
-              >
-                <CheckCircle2 className="h-3 w-3" />
-                Aceitação
-              </button>
-              <button
-                type="button"
-                onClick={() => deleteState(selectedState.id)}
-                className="inline-flex items-center gap-1 rounded bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-500 hover:bg-neutral-100"
-              >
-                <Trash2 className="h-3 w-3" />
-                Excluir
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Modal para digitar símbolo da transição */}
-      {pendingTransitionTarget && (
-        <form
-          onSubmit={confirmAddTransition}
-          className="flex items-center justify-between gap-3 border-b border-neutral-300 bg-neutral-100 px-4 py-2 text-xs"
-        >
-          <div className="flex items-center gap-2 text-neutral-900">
-            <span>
-              Nova transição de{' '}
-              <strong>{stateMap.get(pendingTransitionTarget.from)?.label}</strong> para{' '}
-              <strong>{stateMap.get(pendingTransitionTarget.to)?.label}</strong>:
-            </span>
-            <input
-              type="text"
-              value={symbolInput}
-              onChange={(e) => setSymbolInput(e.target.value)}
-              placeholder="a, X → YZ"
-              className="w-44 rounded border border-neutral-300 bg-white px-2 py-1 text-xs text-neutral-900 focus:outline-none"
-              autoFocus
-            />
-            <button
-              type="button"
-              onClick={() => setSymbolInput((v) => v + EPSILON)}
-              className="rounded bg-neutral-100 px-2 py-1 text-neutral-900 hover:bg-neutral-200"
-            >
-              Inserir {EPSILON}
+            <button type="submit" className={`${smallButton} bg-ink text-white`}>
+              Criar seta
             </button>
-          </div>
-          {transitionError && <span className="text-red-600">{transitionError}</span>}
-          <div className="flex items-center gap-2">
-            <button
-              type="submit"
-              className="rounded bg-neutral-900 px-3 py-1 font-medium text-white hover:bg-neutral-900"
-            >
-              Adicionar
-            </button>
-            <button
-              type="button"
-              onClick={() => setPendingTransitionTarget(null)}
-              className="rounded bg-neutral-100 px-2.5 py-1 text-neutral-700 hover:bg-neutral-200"
-            >
+            <button type="button" onClick={() => setPendingTransitionTarget(null)} className={textButton}>
               Cancelar
             </button>
+            {transitionError && <p className="w-full font-semibold text-reject">{transitionError}</p>}
+          </form>
+        ) : selectedState ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <strong className="mr-1">Estado {selectedState.label}</strong>
+            <button
+              type="button"
+              aria-pressed={selectedState.isInitial}
+              onClick={() => toggleInitial(selectedState.id)}
+              className={`${smallButton} ${selectedState.isInitial ? 'bg-ink text-white' : ''}`}
+            >
+              Inicial
+            </button>
+            <button
+              type="button"
+              aria-pressed={selectedState.isAccepting}
+              onClick={() => toggleAccepting(selectedState.id)}
+              className={`${smallButton} ${selectedState.isAccepting ? 'bg-ink text-white' : ''}`}
+            >
+              De aceitação
+            </button>
+            <button type="button" onClick={() => deleteState(selectedState.id)} className="px-1 font-semibold text-reject">
+              Apagar estado
+            </button>
           </div>
-        </form>
-      )}
+        ) : (
+          <p>{toolHint}</p>
+        )}
+      </div>
 
-      {/* Quadro SVG Interativo */}
-      <div className="relative bg-neutral-50">
-        <svg
-          ref={svgRef}
-          viewBox={`0 0 860 ${height}`}
-          className={`w-full select-none ${
-            tool === 'add-state' ? 'cursor-crosshair' : 'cursor-default'
-          }`}
-          style={{ height }}
-          onClick={handleCanvasClick}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
-        >
-          <defs>
-            <pattern
-              id="grid-pattern"
-              width="28"
-              height="28"
-              patternUnits="userSpaceOnUse"
-            >
-              <circle cx="1" cy="1" r="1" fill="#E5E5EA" />
-            </pattern>
+      <svg
+        ref={svgRef}
+        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+        className={`block w-full select-none border-2 border-line ${tool === 'add-state' ? 'cursor-crosshair' : ''}`}
+        onClick={handleCanvasClick}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
+        onMouseLeave={handleMouseUp}
+      >
+        <defs>
+          {[IDLE, INK, ...LANE_COLORS].map((color) => (
             <marker
-              id="arrow-normal"
+              key={color}
+              id={`arrow-${color.slice(1)}`}
               viewBox="0 0 10 10"
               refX="8"
               refY="5"
-              markerWidth="6"
-              markerHeight="6"
-              orient="auto-start-reverse"
+              markerWidth="13"
+              markerHeight="13"
+              markerUnits="userSpaceOnUse"
+              orient="auto"
             >
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#A1A1A6" />
+              <path d="M 0 1 L 10 5 L 0 9 z" fill={color} />
             </marker>
-            <marker
-              id="arrow-active"
-              viewBox="0 0 10 10"
-              refX="8"
-              refY="5"
-              markerWidth="6"
-              markerHeight="6"
-              orient="auto-start-reverse"
-            >
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#1D1D1F" />
-            </marker>
-            <marker
-              id="arrow-initial"
-              viewBox="0 0 10 10"
-              refX="8"
-              refY="5"
-              markerWidth="6"
-              markerHeight="6"
-              orient="auto-start-reverse"
-            >
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#1D1D1F" />
-            </marker>
-          </defs>
+          ))}
+        </defs>
+        <rect width={WIDTH} height={HEIGHT} fill="var(--color-board)" />
 
-          <rect width="860" height={height} fill="url(#grid-pattern)" />
+        {Array.from(groupedEdges.values()).map((edge) => {
+          const fromState = stateMap.get(edge.from)
+          const toState = stateMap.get(edge.to)
+          if (!fromState || !toState) return null
 
-          {/* Arestas / Transições */}
-          {Array.from(groupedEdges.values()).map((edge) => {
-            const fromState = stateMap.get(edge.from)
-            const toState = stateMap.get(edge.to)
-            if (!fromState || !toState) return null
+          const used = marks.filter((m) => m.transitionId && edge.ids.includes(m.transitionId))
+          const colorOf = (label: string) =>
+            used.find((m) => automaton.transitions.some((t) => t.id === m.transitionId && transitionLabel(t) === label))?.color
+          const color = used[0]?.color ?? IDLE
+          const boxW = Math.max(...edge.labels.map((l) => l.length)) * 7.6 + 10
+          const boxH = edge.labels.length * 18
 
-            const active = isEdgeActive(edge.ids)
-            const strokeColor = active ? '#1D1D1F' : '#A1A1A6'
-            const marker = active ? 'url(#arrow-active)' : 'url(#arrow-normal)'
-            const label = edge.labels.join(' | ')
-            const boxW = Math.max(...edge.labels.map((l) => l.length)) * 7.2 + 16
-            const boxH = edge.labels.length * 15 + 6
-
-            if (edge.from === edge.to) {
-              const x = fromState.x
-              const y = fromState.y
-              const startX = x - 12
-              const startY = y - RADIUS + 2
-              const endX = x + 12
-              const endY = y - RADIUS + 2
-              const ctrl1X = x - 34
-              const ctrl1Y = y - RADIUS - 50
-              const ctrl2X = x + 34
-              const ctrl2Y = y - RADIUS - 50
-
-              return (
-                <g
-                  key={`${edge.from}->${edge.to}`}
-                  className={!readOnly ? 'cursor-pointer group' : ''}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    deleteEdgeGroup(edge.from, edge.to)
-                  }}
-                >
-                  <path
-                    d={`M ${startX} ${startY} C ${ctrl1X} ${ctrl1Y}, ${ctrl2X} ${ctrl2Y}, ${endX} ${endY}`}
-                    fill="none"
-                    stroke={strokeColor}
-                    strokeWidth={active ? 2.8 : 2}
-                    markerEnd={marker}
-                  />
-                  <rect
-                    x={x - boxW / 2}
-                    y={y - RADIUS - 36 - boxH}
-                    width={boxW}
-                    height={boxH}
-                    rx={6}
-                    fill="#FFFFFF"
-                    stroke={active ? '#1D1D1F' : '#D2D2D7'}
-                    strokeWidth={1}
-                  />
-                  <EdgeLabel lines={edge.labels} x={x} top={y - RADIUS - 36 - boxH} active={active} />
-                </g>
-              )
-            }
-
+          let d: string
+          let labelX: number
+          let labelY: number
+          if (edge.from === edge.to) {
+            const { x, y } = fromState
+            const top = y - RADIUS
+            d = `M ${x - 13} ${top + 3} C ${x - 38} ${top - 54}, ${x + 38} ${top - 54}, ${x + 14} ${top}`
+            labelX = x
+            labelY = top - 46 - boxH / 2
+          } else {
             const hasReverse = groupedEdges.has(`${edge.to}:::${edge.from}`)
             const dx = toState.x - fromState.x
             const dy = toState.y - fromState.y
             const dist = Math.hypot(dx, dy) || 1
-            const ux = dx / dist
-            const uy = dy / dist
-            const nx = -uy
-            const ny = ux
-
-            const curveOffset = hasReverse ? 28 : 0
-            const midX = (fromState.x + toState.x) / 2 + nx * curveOffset
-            const midY = (fromState.y + toState.y) / 2 + ny * curveOffset
-
+            const nx = -dy / dist
+            const ny = dx / dist
+            const bend = hasReverse ? 28 : 0
+            const midX = (fromState.x + toState.x) / 2 + nx * bend
+            const midY = (fromState.y + toState.y) / 2 + ny * bend
             const startAngle = Math.atan2(midY - fromState.y, midX - fromState.x)
             const endAngle = Math.atan2(toState.y - midY, toState.x - midX)
-
             const sx = fromState.x + Math.cos(startAngle) * RADIUS
             const sy = fromState.y + Math.sin(startAngle) * RADIUS
-            const ex = toState.x - Math.cos(endAngle) * (RADIUS + 5)
-            const ey = toState.y - Math.sin(endAngle) * (RADIUS + 5)
+            const ex = toState.x - Math.cos(endAngle) * (RADIUS + 3)
+            const ey = toState.y - Math.sin(endAngle) * (RADIUS + 3)
+            d = `M ${sx} ${sy} Q ${midX} ${midY} ${ex} ${ey}`
+            // rótulo do lado de fora da curva; em seta reta, do lado de cima
+            const side = hasReverse ? 1 : -1
+            const gap = (Math.abs(nx) * boxW + Math.abs(ny) * boxH) / 2 + 6
+            labelX = (sx + 2 * midX + ex) / 4 + side * nx * gap
+            labelY = (sy + 2 * midY + ey) / 4 + side * ny * gap
+          }
 
-            const labelX = (sx + 2 * midX + ex) / 4 + nx * 12
-            const labelY = (sy + 2 * midY + ey) / 4 + ny * 12
+          return (
+            <g
+              key={`${edge.from}->${edge.to}`}
+              className="cursor-pointer hover:opacity-50"
+              onClick={(e) => {
+                e.stopPropagation()
+                deleteEdgeGroup(edge.from, edge.to)
+              }}
+            >
+              <title>{`Clique para apagar a seta de ${fromState.label} para ${toState.label}`}</title>
+              <path d={d} fill="none" stroke="transparent" strokeWidth={16} />
+              <path
+                d={d}
+                fill="none"
+                stroke={color}
+                strokeWidth={used.length ? 4 : 2}
+                markerEnd={`url(#arrow-${color.slice(1)})`}
+              />
+              <EdgeLabel lines={edge.labels} x={labelX} y={labelY} width={boxW} colorOf={colorOf} />
+            </g>
+          )
+        })}
 
-            return (
-              <g
-                key={`${edge.from}->${edge.to}`}
-                className={!readOnly ? 'cursor-pointer' : ''}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  deleteEdgeGroup(edge.from, edge.to)
-                }}
+        {automaton.states.map((s) => {
+          const here = marks.filter((m) => m.stateId === s.id)
+          const live = here.filter((m) => !m.dead)
+          const isSelected = selectedStateId === s.id || transitionSourceId === s.id
+          const stroke = live.length ? '#fff' : INK
+          return (
+            <g key={s.id} onMouseDown={(e) => handleStateMouseDown(e, s.id)} className="cursor-grab active:cursor-grabbing">
+              {s.isInitial && (
+                <line
+                  x1={s.x - RADIUS - 40}
+                  y1={s.y}
+                  x2={s.x - RADIUS - 3}
+                  y2={s.y}
+                  stroke={INK}
+                  strokeWidth={2}
+                  markerEnd={`url(#arrow-${INK.slice(1)})`}
+                />
+              )}
+              {isSelected && <circle cx={s.x} cy={s.y} r={RADIUS + 7} fill="none" stroke={INK} strokeWidth={2} />}
+              <circle cx={s.x} cy={s.y} r={RADIUS} fill={live[0]?.color ?? '#fff'} />
+              {live.length > 1 &&
+                live.map((m, i) => <path key={i} d={slicePath(s.x, s.y, RADIUS, i, live.length)} fill={m.color} />)}
+              <circle
+                cx={s.x}
+                cy={s.y}
+                r={RADIUS}
+                fill="none"
+                stroke={live.length ? 'none' : (here[0]?.color ?? INK)}
+                strokeWidth={here.length ? 4 : 2}
+                strokeDasharray={here.length ? '7 5' : undefined}
+              />
+              {s.isAccepting && <circle cx={s.x} cy={s.y} r={RADIUS - 6} fill="none" stroke={stroke} strokeWidth={2} />}
+              <text
+                x={s.x}
+                y={s.y}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize={18}
+                fontWeight={700}
+                fill={live.length ? '#fff' : INK}
               >
-                <title>
-                  {!readOnly
-                    ? `Transição ${fromState.label} → ${toState.label} (${label}). Clique para remover.`
-                    : `${fromState.label} → ${toState.label} (${label})`}
-                </title>
-                <path
-                  d={`M ${sx} ${sy} Q ${midX} ${midY} ${ex} ${ey}`}
-                  fill="none"
-                  stroke={strokeColor}
-                  strokeWidth={active ? 2.8 : 2}
-                  markerEnd={marker}
-                />
-                <rect
-                  x={labelX - boxW / 2}
-                  y={labelY - boxH / 2}
-                  width={boxW}
-                  height={boxH}
-                  rx={6}
-                  fill="#FFFFFF"
-                  stroke={active ? '#1D1D1F' : '#D2D2D7'}
-                  strokeWidth={1}
-                />
-                <EdgeLabel lines={edge.labels} x={labelX} top={labelY - boxH / 2} active={active} />
-              </g>
-            )
-          })}
+                {s.label}
+              </text>
+            </g>
+          )
+        })}
+      </svg>
 
-          {/* Estados */}
-          {automaton.states.map((s) => {
-            const isActive = activeSet.has(s.id)
-            const isSelected = selectedStateId === s.id || transitionSourceId === s.id
-
-            return (
-              <g
-                key={s.id}
-                onMouseDown={(e) => handleStateMouseDown(e, s.id)}
-                className={!readOnly ? 'cursor-grab active:cursor-grabbing' : ''}
-              >
-                {s.isInitial && (
-                  <line
-                    x1={s.x - RADIUS - 36}
-                    y1={s.y}
-                    x2={s.x - RADIUS - 5}
-                    y2={s.y}
-                    stroke="#1D1D1F"
-                    strokeWidth="2.5"
-                    markerEnd="url(#arrow-initial)"
-                  />
-                )}
-
-                {isActive && (
-                  <circle
-                    cx={s.x}
-                    cy={s.y}
-                    r={RADIUS + 7}
-                    fill="none"
-                    stroke="#1D1D1F"
-                    strokeWidth="2"
-                    strokeDasharray="4 3"
-                  />
-                )}
-
-                <circle
-                  cx={s.x}
-                  cy={s.y}
-                  r={RADIUS}
-                  fill={isActive ? '#1D1D1F' : isSelected ? '#F5F5F7' : '#FFFFFF'}
-                  stroke={
-                    isActive
-                      ? '#1D1D1F'
-                      : isSelected
-                        ? '#1D1D1F'
-                        : s.isAccepting
-                          ? '#1D1D1F'
-                          : '#86868B'
-                  }
-                  strokeWidth={isActive || isSelected ? 2.6 : 2}
-                />
-
-                {s.isAccepting && (
-                  <circle
-                    cx={s.x}
-                    cy={s.y}
-                    r={RADIUS - 5}
-                    fill="none"
-                    stroke={isActive ? '#FFFFFF' : '#1D1D1F'}
-                    strokeWidth="1.8"
-                  />
-                )}
-
-                <text
-                  x={s.x}
-                  y={s.y}
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                  className={`text-xs font-mono font-bold ${
-                    isActive ? 'fill-white' : 'fill-neutral-900'
-                  }`}
-                >
-                  {s.label}
-                </text>
-              </g>
-            )
-          })}
-        </svg>
+      <div className="mt-2 flex flex-wrap justify-between gap-x-8 gap-y-1">
+        <div className="flex gap-5">
+          {tools.map(([id, name]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={tool === id}
+              onClick={() => {
+                setTool(id)
+                setTransitionSourceId(null)
+                setSelectedStateId(null)
+              }}
+              className={tool === id ? 'font-bold underline decoration-2 underline-offset-4' : textButton}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        <div className="flex gap-5">
+          <button type="button" onClick={() => onChange(autoLayoutAutomaton(automaton, WIDTH, HEIGHT))} className={textButton}>
+            Organizar
+          </button>
+          <button
+            type="button"
+            aria-expanded={jsonModalOpen}
+            onClick={() => (jsonModalOpen ? setJsonModalOpen(false) : openJsonModal())}
+            className={textButton}
+          >
+            {jsonModalOpen ? 'Fechar JSON' : 'Abrir JSON'}
+          </button>
+          <button type="button" onClick={handleDownloadSvg} className={textButton}>
+            Baixar SVG
+          </button>
+        </div>
       </div>
 
-      {/* Modal de exportação e importação JSON */}
       {jsonModalOpen && (
-        <div className="border-t border-neutral-200 bg-white p-4">
-          <div className="flex items-center justify-between mb-2">
-            <div>
-              <h4 className="text-xs font-semibold text-neutral-900">
-                JSON do autômato
-              </h4>
-              <p className="text-xs text-neutral-500">
-                Formato (vazio = ε):{' '}
-                <code className="text-neutral-700">
-                  {'{ "inicial": "q1", "aceitacao": ["q4"], "transicoes": [{ "de": "q1", "le": "", "desempilha": "", "empilha": "$", "para": "q2" }] }'}
-                </code>
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setJsonModalOpen(false)}
-              className="text-xs text-neutral-500 hover:text-neutral-900"
-            >
-              Fechar
-            </button>
-          </div>
-
-          <textarea
-            value={jsonText}
-            onChange={(e) => setJsonText(e.target.value)}
-            rows={7}
-            className="w-full rounded-lg border border-neutral-300 bg-neutral-50 p-3 font-mono text-xs text-neutral-900 focus:border-neutral-900 focus:outline-none"
-          />
-
-          {jsonError && <p className="mt-1.5 text-xs text-neutral-500">{jsonError}</p>}
-
-          <div className="mt-2.5 flex items-center justify-end gap-2">
-            {!readOnly && onChange && (
-              <button
-                type="button"
-                onClick={handleImportJson}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-900"
-              >
-                <Upload className="h-3.5 w-3.5" />
-                Carregar JSON
-              </button>
-            )}
-          </div>
+        <div className="mt-4">
+          <label>
+            Este é o autômato do quadro. Cole outro por cima para carregar; campo vazio é {EPSILON}.
+            <textarea
+              value={jsonText}
+              onChange={(e) => setJsonText(e.target.value)}
+              rows={12}
+              spellCheck={false}
+              className="mt-1 block w-full rounded-md border-2 border-ink bg-white p-3 font-mono text-sm"
+            />
+          </label>
+          {jsonError && <p className="mt-1 font-semibold text-reject">{jsonError}</p>}
+          <button type="button" onClick={handleImportJson} className={`${smallButton} mt-2 bg-ink text-white`}>
+            Carregar no quadro
+          </button>
         </div>
       )}
     </div>
   )
 }
-

@@ -1,5 +1,5 @@
 {
-  "name": "linguagens-regulares",
+  "name": "automato-de-pilha",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -11,7 +11,7 @@
     "test": "bun test src/core"
   },
   "dependencies": {
-    "lucide-react": "1.47.0",
+    "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.0",
     "react": "19.2.8",
     "react-dom": "19.2.8"
   },

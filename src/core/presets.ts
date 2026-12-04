@@ -3,8 +3,7 @@ import { type Automaton, EPSILON as E } from './types'
 export interface AutomatonPreset {
   id: string
   title: string
-  badge: string
-  sectionRef: string
+  description: string
   sampleInputs: { accept: string[]; reject: string[] }
   automaton: Automaton
 }
@@ -23,8 +22,7 @@ export const PDA_PRESETS: AutomatonPreset[] = [
   {
     id: 'anbn',
     title: 'aⁿbⁿ',
-    badge: 'Sipser, ex. 2.14',
-    sectionRef: 'Empilha um "a" para cada "a" lido e desempilha um para cada "b".',
+    description: 'Empilha um a para cada a lido e desempilha um para cada b. Exemplo 2.14 do Sipser.',
     sampleInputs: { accept: ['', 'ab', 'aabb', 'aaabbb'], reject: ['a', 'b', 'ba', 'abb', 'aab', 'abab'] },
     automaton: pda(
       'aⁿbⁿ',
@@ -36,8 +34,7 @@ export const PDA_PRESETS: AutomatonPreset[] = [
   {
     id: 'parenteses',
     title: 'Parênteses balanceados',
-    badge: 'Pilha como contador',
-    sectionRef: 'Empilha cada "(" e desempilha um a cada ")".',
+    description: 'Empilha cada ( e desempilha um a cada ).',
     sampleInputs: { accept: ['', '()', '(())', '(())()'], reject: ['(', ')', ')(', '(()'] },
     automaton: pda(
       'Parênteses balanceados',
@@ -49,8 +46,7 @@ export const PDA_PRESETS: AutomatonPreset[] = [
   {
     id: 'palindromo-par',
     title: 'Palíndromos de tamanho par',
-    badge: 'Sipser, ex. 2.18 · não-determinismo',
-    sectionRef: 'O autômato "chuta" onde é o meio: cada chute vira uma cópia com a sua pilha.',
+    description: 'O autômato chuta onde é o meio da palavra, e cada chute vira uma cópia com a sua pilha. Exemplo 2.18 do Sipser.',
     sampleInputs: { accept: ['', 'aa', 'abba', 'baab'], reject: ['a', 'ab', 'aba', 'abab'] },
     automaton: pda(
       'Palíndromos de tamanho par',

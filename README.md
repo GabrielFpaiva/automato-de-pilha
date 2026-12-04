@@ -2,7 +2,7 @@
 
 Simulador de autômatos de pilha não-determinísticos, feito para a opção 2.1 do Projeto 2 de **Linguagens Formais e Computabilidade** (Prof. Andrei Formiga, UFPB).
 
-Você desenha o autômato (ou carrega um exemplo ou um JSON), digita uma cadeia e anda passo a passo. Em cada passo a tela mostra todas as cópias do autômato que estão rodando, cada uma com o seu estado, o que falta ler da entrada e a sua própria pilha. A notação segue o Sipser (seção 2.2): a transição `a, X → YZ` lê `a`, desempilha `X` e empilha `YZ`, com `Y` ficando no topo. A cadeia é aceita se alguma cópia termina de ler a entrada num estado de aceitação.
+Você desenha o autômato (ou carrega um exemplo ou um JSON), digita uma cadeia e anda passo a passo. Em cada passo a tela mostra todas as cópias do autômato que estão rodando. Cada cópia tem uma cor, que é a mesma na palavra, no estado e na pilha desenhada, e uma frase diz o que ela acabou de fazer ou por que travou. A notação segue o Sipser (seção 2.2): a transição `a, X → YZ` lê `a`, desempilha `X` e empilha `YZ`, com `Y` ficando no topo. A cadeia é aceita se alguma cópia termina de ler a entrada num estado de aceitação.
 
 ## Como rodar
 
@@ -48,10 +48,11 @@ Um autômato de pilha pode rodar para sempre (por exemplo, um laço de transiç�
 - `src/core/types.ts`: tipos do autômato e o rótulo `a, X → YZ` (montar e ler).
 - `src/core/pdaJson.ts`: importação e exportação do JSON.
 - `src/core/presets.ts`: os três exemplos.
-- `src/components/`: editor gráfico e painel de simulação.
+- `src/core/explain.ts`: a frase de cada cópia e a cor que a acompanha entre os passos.
+- `src/components/`: editor gráfico, palavra, pilhas e barra de passos.
 
 ## Uso de LLMs
 
-- **Núcleo da simulação** (`simulatePda`, em `src/core/pda.ts`): escrito por mim, sem IA.
-- **Testes, adaptação da interface e JSON**: feitos com um agente de IA (Claude Code). Eu decidi as regras da simulação e os exemplos; o agente escreveu os testes a partir delas, trocou o editor e o painel do Projeto 1 para transições de pilha e fez a importação e exportação do JSON.
-- **Editor gráfico e estrutura da tela**: herdados do meu Projeto 1 (Linguagens Regulares), cuja interface já tinha sido feita com ajuda de IA.
+- **Núcleo da simulação** (`simulatePda`, em `src/core/pda.ts`): o código foi escrito por mim, a partir das regras, dicas e testes que o agente de IA redigiu. Depois o agente revisou o código e renomeou três parâmetros.
+- **Testes, interface e JSON**: feitos com um agente de IA (Claude Code), inclusive o visual da tela e o desenho das pilhas. O agente propôs as regras da simulação, os exemplos e o visual, e eu aprovei. Ele escreveu os testes, adaptou o editor do Projeto 1 para transições de pilha, refez a tela e fez a importação e exportação do JSON.
+- **Editor gráfico**: herdado do meu Projeto 1 (Linguagens Regulares), cuja interface já tinha sido feita com ajuda de IA.

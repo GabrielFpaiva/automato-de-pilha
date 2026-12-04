@@ -59,3 +59,16 @@ Cadeia vazia ou "ε" significam ε.
 
 No vídeo: testes e adaptação da interface com IA; simulador escrito pelo Gabriel; interface herdada do Projeto 1
 (que já tinha sido feita com ajuda de IA).
+
+## Visual da tela (revisado em 2026-12-04, aprovado pelo Gabriel)
+
+Motivo: a pilha era um texto numa tabela cinza, o resultado aparecia no passo 0 e o visual tinha cara de IA.
+
+- Quadro branco de aula: fundo branco, sem caixinhas, uma cor de pincel por cópia (azul, laranja, roxo, verde-água).
+  A cor é a mesma na palavra, no estado e na pilha, e segue a cópia de um passo para o outro. Verde e vermelho são só
+  do resultado.
+- A pilha é desenhada em blocos, com o topo em cima; embaixo, uma frase diz o que a cópia fez ou por que travou.
+- O resultado da palavra aparece só no último passo.
+- Botões com nome (Voltar, Avançar, Tocar) numa barra embaixo. Letra Atkinson Hyperlegible, servida localmente.
+- Alternativa descartada: só trocar cores e espaços do painel antigo; a pilha continuaria sendo texto.
+- `simulatePda` não muda.

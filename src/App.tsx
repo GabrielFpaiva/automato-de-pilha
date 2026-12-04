@@ -1,123 +1,148 @@
-import React, { useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { AutomatonCanvas } from './components/AutomatonCanvas'
-import { SimulatorPanel } from './components/SimulatorPanel'
-import type { PdaStep } from './core/pda'
-import { PDA_PRESETS as AUTOMATON_PRESETS } from './core/presets'
+import { laneColor } from './components/laneColor'
+import { Player } from './components/Player'
+import { Stacks } from './components/Stacks'
+import { WordTape } from './components/WordTape'
+import { assignLanes } from './core/explain'
+import { simulatePda } from './core/pda'
+import { PDA_PRESETS } from './core/presets'
 import type { Automaton } from './core/types'
 
+const STEP_MS = 1100
+
 export const App: React.FC = () => {
-  const [selectedPresetId, setSelectedPresetId] = useState<string>(
-    AUTOMATON_PRESETS[0]!.id,
-  )
-  const [automaton, setAutomaton] = useState<Automaton>(
-    AUTOMATON_PRESETS[0]!.automaton,
-  )
-  const [activeSimStep, setActiveSimStep] = useState<PdaStep | null>(null)
+  const [preset, setPreset] = useState(PDA_PRESETS[0]!)
+  const [automaton, setAutomaton] = useState<Automaton>(preset.automaton)
+  const [input, setInput] = useState(preset.sampleInputs.accept[2]!)
+  const [rawStep, setStep] = useState(0)
+  const [isPlaying, setIsPlaying] = useState(false)
 
-  const currentPreset =
-    AUTOMATON_PRESETS.find((p) => p.id === selectedPresetId) ?? AUTOMATON_PRESETS[0]!
+  const result = useMemo(() => simulatePda(automaton, input), [automaton, input])
+  const lanes = useMemo(() => assignLanes(result.steps), [result])
+  const deepest = useMemo(
+    () => result.steps.reduce((max, s) => s.copies.reduce((m, c) => Math.max(m, c.stack.length), max), 0),
+    [result],
+  )
+  const samples = useMemo(() => {
+    const words = [...preset.sampleInputs.accept, ...preset.sampleInputs.reject]
+    return words.map((word) => ({ word, verdict: simulatePda(automaton, word).verdict }))
+  }, [automaton, preset])
 
-  const handleSelectPreset = (presetId: string) => {
-    const found = AUTOMATON_PRESETS.find((p) => p.id === presetId)
-    if (!found) return
-    setSelectedPresetId(found.id)
-    setAutomaton(found.automaton)
-    setActiveSimStep(null)
+  // editar o exemplo mantém o nome; carregar um JSON troca
+  const isPreset = automaton.name === preset.automaton.name
+  const last = Math.max(0, result.steps.length - 1)
+  const step = Math.min(rawStep, last)
+  const copies = result.steps[step]?.copies ?? []
+
+  useEffect(() => {
+    if (!isPlaying) return
+    if (step >= last) {
+      setIsPlaying(false)
+      return
+    }
+    const timer = setTimeout(() => setStep(step + 1), STEP_MS)
+    return () => clearTimeout(timer)
+  }, [isPlaying, step, last])
+
+  const goTo = (next: number) => {
+    setIsPlaying(false)
+    setStep(next)
+  }
+  const changeInput = (word: string) => {
+    setInput(word)
+    goTo(0)
+  }
+  const choosePreset = (next: typeof preset) => {
+    setPreset(next)
+    setAutomaton(next.automaton)
+    changeInput(next.sampleInputs.accept[2]!)
+  }
+  const togglePlay = () => {
+    if (!isPlaying && step >= last) setStep(0)
+    setIsPlaying(!isPlaying)
   }
 
-  const liveCopies = activeSimStep?.copies.filter((c) => c.status !== 'morta') ?? []
+  const marks = copies.map((c) => ({
+    stateId: c.stateId,
+    transitionId: c.viaTransitionId,
+    color: laneColor(lanes.get(c.id) ?? 0),
+    dead: c.status === 'morta',
+  }))
 
   return (
-    <div className="min-h-screen bg-[#F5F5F7] text-[#1D1D1F] flex flex-col">
-      {/* Top Header */}
-      <header className="border-b border-black/5 bg-white/75 backdrop-blur-xl sticky top-0 z-20">
-        <div className="mx-auto max-w-7xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-[17px] font-semibold tracking-[-0.01em] text-neutral-900">
-                  Autômato de Pilha
-                </h1>
-              </div>
-              <p className="text-xs text-neutral-500">
-                Projeto 2 · Linguagens Formais e Computabilidade · UFPB
-              </p>
-            </div>
-          </div>
-
+    <div className="flex min-h-screen flex-col">
+      <header className="mx-auto flex w-full max-w-[92rem] flex-wrap items-end justify-between gap-x-10 gap-y-3 px-6 pt-5">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Autômato de pilha</h1>
+          <p className="text-faded">Gabriel Fernandes Paiva, Linguagens Formais e Computabilidade, UFPB</p>
         </div>
+        <nav className="flex flex-wrap gap-x-6" aria-label="Exemplos">
+          {PDA_PRESETS.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              aria-pressed={isPreset && p.id === preset.id}
+              onClick={() => choosePreset(p)}
+              className={`border-b-4 py-1 text-lg ${
+                isPreset && p.id === preset.id ? 'border-ink font-bold' : 'border-transparent text-faded hover:border-line'
+              }`}
+            >
+              {p.title}
+            </button>
+          ))}
+        </nav>
       </header>
 
-      {/* Main Content */}
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-5 space-y-5">
-        {/* Catálogo de Presets para Demonstração */}
-        <section className="rounded-xl border border-neutral-200 bg-white p-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-            <div className="flex items-center gap-2 text-xs font-semibold text-neutral-700">
-              Exemplos
-            </div>
-            <span className="text-xs text-neutral-500">{currentPreset.sectionRef}</span>
+      <main className="mx-auto w-full max-w-[92rem] flex-1 px-6 pb-8 pt-6">
+        <div className="flex flex-wrap items-start gap-x-10 gap-y-4">
+          <label className="block">
+            <span className="block">Palavra para testar</span>
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => changeInput(e.target.value)}
+              placeholder="vazia"
+              spellCheck={false}
+              autoCapitalize="off"
+              className="mt-1 h-11 w-52 rounded-md border-2 border-ink bg-white px-3 text-xl placeholder:text-faded"
+            />
+          </label>
+          <div className="min-w-0">
+            <WordTape input={input} copies={copies} lanes={lanes} />
           </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-            {AUTOMATON_PRESETS.map((preset) => {
-              const isSelected = preset.id === selectedPresetId
+          <div className="max-w-2xl space-y-1 lg:ml-auto">
+            {(['aceita', 'rejeita', 'inconclusivo'] as const).map((verdict) => {
+              const words = samples.filter((s) => s.verdict === verdict)
+              if (words.length === 0) return null
               return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => handleSelectPreset(preset.id)}
-                  className={`flex flex-col justify-between rounded-lg border p-2.5 text-left transition ${
-                    isSelected
-                      ? 'border-neutral-900 bg-neutral-100 text-neutral-900 shadow-sm'
-                      : 'border-neutral-200 bg-neutral-50/70 text-neutral-700 hover:border-neutral-300'
-                  }`}
-                >
-                  <span className="text-xs font-semibold leading-snug">{preset.title}</span>
-                  <span className="mt-2 inline-block self-start rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-900">
-                    {preset.badge}
-                  </span>
-                </button>
+                <p key={verdict} className="flex flex-wrap items-baseline gap-x-1">
+                  <span className="w-28">{{ aceita: 'Aceita', rejeita: 'Rejeita', inconclusivo: 'Sem resposta' }[verdict]}</span>
+                  {words.map(({ word }) => (
+                    <button
+                      key={word}
+                      type="button"
+                      onClick={() => changeInput(word)}
+                      className={`rounded px-2 py-0.5 text-lg ${word === input ? 'bg-ink text-white' : 'hover:bg-tray'}`}
+                    >
+                      {word || 'vazia'}
+                    </button>
+                  ))}
+                </p>
               )
             })}
           </div>
-        </section>
+        </div>
 
-        {(
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            <div className="lg:col-span-7">
-              <AutomatonCanvas
-                title={automaton.name ?? 'Editor Gráfico de Autômatos'}
-                automaton={automaton}
-                onChange={setAutomaton}
-                activeStateIds={liveCopies.map((c) => c.stateId)}
-                activeTransitionIds={liveCopies.flatMap((c) => (c.viaTransitionId ? [c.viaTransitionId] : []))}
-                height={430}
-              />
-            </div>
-
-            <div className="lg:col-span-5">
-              <SimulatorPanel
-                automaton={automaton}
-                sampleAccept={currentPreset.sampleInputs.accept}
-                sampleReject={currentPreset.sampleInputs.reject}
-                onStepChange={setActiveSimStep}
-              />
-            </div>
-          </div>
-        )}
-
+        <div className="mt-6 grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_27rem]">
+          <AutomatonCanvas automaton={automaton} onChange={setAutomaton} marks={marks} hint={isPreset ? preset.description : 'Autômato carregado do JSON.'} />
+          <Stacks automaton={automaton} input={input} copies={copies} lanes={lanes} deepest={deepest} />
+        </div>
       </main>
 
-      {/* Footer */}
-      <footer className="border-t border-neutral-200 bg-neutral-50 py-3 px-4 text-center text-xs text-neutral-400">
-        <span className="inline-flex items-center gap-1.5">
-          Gabriel Fernandes Paiva · LFC 2026
-        </span>
-      </footer>
+      <Player result={result} step={step} isPlaying={isPlaying} onStep={goTo} onTogglePlay={togglePlay} />
     </div>
   )
 }
 
 export default App
-

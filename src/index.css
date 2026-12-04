@@ -1,14 +1,57 @@
+@import "@fontsource-variable/atkinson-hyperlegible-next";
 @import "tailwindcss";
+
+@theme {
+  --font-sans: "Atkinson Hyperlegible Next Variable", system-ui, "Helvetica Neue", Arial, sans-serif;
+  --color-board: #fcfdfd;
+  --color-ink: #2b2f33;
+  --color-faded: #5f686f;
+  --color-line: #c3cbd1;
+  --color-tray: #e1e6ea;
+  --color-accept: #1b7a3d;
+  --color-reject: #c4262e;
+}
 
 @layer base {
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
-    color: #1D1D1F;
-    background-color: #F5F5F7;
-    -webkit-font-smoothing: antialiased;
+    background: var(--color-board);
+    color: var(--color-ink);
   }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+}
 
-  code, pre, .font-mono {
-    font-family: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+/* bloco que entra cai na pilha; bloco desempilhado sobe e some */
+.block-in {
+  animation: block-in 0.28s ease-out;
+}
+.block-out {
+  opacity: 0;
+  animation: block-out 0.45s ease-in;
+}
+@keyframes block-in {
+  from {
+    transform: translateY(-28px);
+    opacity: 0;
+  }
+}
+@keyframes block-out {
+  from {
+    opacity: 0.8;
+  }
+  to {
+    transform: translateY(-36px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .block-in,
+  .block-out {
+    animation: none;
   }
 }

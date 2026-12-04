@@ -49,7 +49,7 @@ export function exportAutomatonToSvg(
 
       edgeElements.push(
         `<path d="M ${startX} ${startY} C ${ctrl1X} ${ctrl1Y}, ${ctrl2X} ${ctrl2Y}, ${endX} ${endY}" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#arrow)" />`,
-        `<text x="${x}" y="${y - STATE_RADIUS - 44 - (lines.length - 1) * 15}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="13" font-weight="600" fill="#1D1D1F">${tspans(x)}</text>`,
+        `<text x="${x}" y="${y - STATE_RADIUS - 44 - (lines.length - 1) * 15}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="13" font-weight="600" fill="#1D1D1F" stroke="#FFFFFF" stroke-width="5" paint-order="stroke">${tspans(x)}</text>`,
       )
       continue
     }
@@ -81,7 +81,7 @@ export function exportAutomatonToSvg(
 
     edgeElements.push(
       `<path d="M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${midX.toFixed(1)} ${midY.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#arrow)" />`,
-      `<text x="${labelX.toFixed(1)}" y="${(labelY - (lines.length - 1) * 7.5 + 4).toFixed(1)}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="13" font-weight="600" fill="#1D1D1F">${tspans(Number(labelX.toFixed(1)))}</text>`,
+      `<text x="${labelX.toFixed(1)}" y="${(labelY - (lines.length - 1) * 7.5 + 4).toFixed(1)}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="13" font-weight="600" fill="#1D1D1F" stroke="#FFFFFF" stroke-width="5" paint-order="stroke">${tspans(Number(labelX.toFixed(1)))}</text>`,
     )
   }
 
