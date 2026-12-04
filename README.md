@@ -55,4 +55,4 @@ Um autômato de pilha pode rodar para sempre (por exemplo, um laço de transiç�
 
 - **Núcleo da simulação** (`simulatePda`, em `src/core/pda.ts`): o código foi escrito por mim, a partir das regras, dicas e testes que o agente de IA redigiu. Depois o agente revisou o código e renomeou três parâmetros.
 - **Testes, interface e JSON**: feitos com um agente de IA (Claude Code), inclusive o visual da tela e o desenho das pilhas. O agente propôs as regras da simulação, os exemplos e o visual, e eu aprovei. Ele escreveu os testes, adaptou o editor do Projeto 1 para transições de pilha, refez a tela e fez a importação e exportação do JSON.
-- **Editor gráfico**: herdado do meu Projeto 1 (Linguagens Regulares), cuja interface já tinha sido feita com ajuda de IA.
+- **Editor gráfico**: herdado do meu Projeto 1 (Linguagens Regulares).
