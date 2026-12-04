@@ -184,7 +184,7 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({ automaton, sampl
               {currentStep.copies.map((copy) => (
                 <div
                   key={copy.id}
-                  className={`grid grid-cols-[3rem_3rem_1fr_1fr_4rem] items-center gap-2 rounded px-2.5 py-1 font-mono text-xs ${STATUS_CLASS[copy.status]}`}
+                  className={`grid grid-cols-[5rem_2.5rem_1fr_1fr_3rem] items-center gap-2 rounded px-2.5 py-1 font-mono text-xs ${STATUS_CLASS[copy.status]}`}
                 >
                   <span title={copy.parentId ? `nasceu de ${copy.parentId}` : 'cópia inicial'}>
                     {copy.id}
@@ -204,7 +204,7 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({ automaton, sampl
 
       <div className="rounded-xl border border-neutral-200 bg-white/90 p-4">
         <h4 className="text-xs font-semibold text-neutral-700 mb-2.5">Cadeias de teste</h4>
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {batchWords.map((w) => {
             const res = run(automaton, w)
             return (
