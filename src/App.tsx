@@ -1,18 +1,9 @@
-import {
-  Code2,
-  GitCompareArrows,
-  PlayCircle,
-} from 'lucide-react'
 import React, { useState } from 'react'
 import { AutomatonCanvas } from './components/AutomatonCanvas'
-import { ConversionsPanel } from './components/ConversionsPanel'
-import { RegexPanel } from './components/RegexPanel'
 import { SimulatorPanel } from './components/SimulatorPanel'
-import { AUTOMATON_PRESETS } from './core/presets'
-import type { SimulationStep } from './core/simulator'
+import type { PdaStep } from './core/pda'
+import { PDA_PRESETS as AUTOMATON_PRESETS } from './core/presets'
 import type { Automaton } from './core/types'
-
-type MainTab = 'editor-simulator' | 'conversions' | 'regex'
 
 export const App: React.FC = () => {
   const [selectedPresetId, setSelectedPresetId] = useState<string>(
@@ -21,8 +12,7 @@ export const App: React.FC = () => {
   const [automaton, setAutomaton] = useState<Automaton>(
     AUTOMATON_PRESETS[0]!.automaton,
   )
-  const [activeTab, setActiveTab] = useState<MainTab>('editor-simulator')
-  const [activeSimStep, setActiveSimStep] = useState<SimulationStep | null>(null)
+  const [activeSimStep, setActiveSimStep] = useState<PdaStep | null>(null)
 
   const currentPreset =
     AUTOMATON_PRESETS.find((p) => p.id === selectedPresetId) ?? AUTOMATON_PRESETS[0]!
@@ -35,11 +25,7 @@ export const App: React.FC = () => {
     setActiveSimStep(null)
   }
 
-  const handleLoadGeneratedAutomaton = (target: Automaton) => {
-    setAutomaton(target)
-    setActiveSimStep(null)
-    setActiveTab('editor-simulator')
-  }
+  const liveCopies = activeSimStep?.copies.filter((c) => c.status !== 'morta') ?? []
 
   return (
     <div className="min-h-screen bg-[#F5F5F7] text-[#1D1D1F] flex flex-col">
@@ -50,54 +36,15 @@ export const App: React.FC = () => {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-[17px] font-semibold tracking-[-0.01em] text-neutral-900">
-                  Linguagens Regulares
+                  Autômato de Pilha
                 </h1>
               </div>
               <p className="text-xs text-neutral-500">
-                Projeto 1 · Linguagens Formais e Computabilidade · UFPB
+                Projeto 2 · Linguagens Formais e Computabilidade · UFPB
               </p>
             </div>
           </div>
 
-          {/* Navegação das Seções do PDF */}
-          <nav className="flex items-center gap-1.5 rounded-xl border border-neutral-200 bg-neutral-50 p-1">
-            <button
-              type="button"
-              onClick={() => setActiveTab('editor-simulator')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                activeTab === 'editor-simulator'
-                  ? 'bg-neutral-900 text-white shadow'
-                  : 'text-neutral-500 hover:text-white'
-              }`}
-            >
-              <PlayCircle className="h-3.5 w-3.5" />
-              Editor e simulador
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('conversions')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                activeTab === 'conversions'
-                  ? 'bg-neutral-900 text-white shadow'
-                  : 'text-neutral-500 hover:text-white'
-              }`}
-            >
-              <GitCompareArrows className="h-3.5 w-3.5" />
-              Conversões
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('regex')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                activeTab === 'regex'
-                  ? 'bg-neutral-900 text-white shadow'
-                  : 'text-neutral-500 hover:text-white'
-              }`}
-            >
-              <Code2 className="h-3.5 w-3.5" />
-              Expressões regulares
-            </button>
-          </nav>
         </div>
       </header>
 
@@ -112,7 +59,7 @@ export const App: React.FC = () => {
             <span className="text-xs text-neutral-500">{currentPreset.sectionRef}</span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
             {AUTOMATON_PRESETS.map((preset) => {
               const isSelected = preset.id === selectedPresetId
               return (
@@ -136,16 +83,15 @@ export const App: React.FC = () => {
           </div>
         </section>
 
-        {/* Aba 1: Editor Gráfico (2.2) + Simulador de AFD/AFN (2.1) */}
-        {activeTab === 'editor-simulator' && (
+        {(
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             <div className="lg:col-span-7">
               <AutomatonCanvas
                 title={automaton.name ?? 'Editor Gráfico de Autômatos'}
                 automaton={automaton}
                 onChange={setAutomaton}
-                activeStateIds={activeSimStep?.activeStateIds ?? []}
-                activeTransitions={activeSimStep?.activeTransitions ?? []}
+                activeStateIds={liveCopies.map((c) => c.stateId)}
+                activeTransitionIds={liveCopies.flatMap((c) => (c.viaTransitionId ? [c.viaTransitionId] : []))}
                 height={430}
               />
             </div>
@@ -161,22 +107,6 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {/* Aba 2: Conversão AFN -> AFD (2.3), Minimização (2.4) e AFN -> ER (2.6) */}
-        {activeTab === 'conversions' && (
-          <ConversionsPanel
-            automaton={automaton}
-            testWords={[
-              ...currentPreset.sampleInputs.accept,
-              ...currentPreset.sampleInputs.reject,
-            ]}
-            onLoadIntoEditor={handleLoadGeneratedAutomaton}
-          />
-        )}
-
-        {/* Aba 3: Conversão ER -> AFN (2.5) e Motor de Expressões Regulares (2.7) */}
-        {activeTab === 'regex' && (
-          <RegexPanel onLoadAutomatonIntoEditor={handleLoadGeneratedAutomaton} />
-        )}
       </main>
 
       {/* Footer */}

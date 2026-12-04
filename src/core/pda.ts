@@ -36,6 +36,7 @@ export interface PdaResult {
  * Escrito pelo Gabriel: as regras estão em docs/superpowers/plans/2026-12-04-automato-de-pilha.md (Task 1)
  * e em src/core/pda.test.ts.
  */
-export function simulatePda(automaton: Automaton, input: string, limits: PdaLimits = DEFAULT_LIMITS): PdaResult {
+export function simulatePda(_automaton: Automaton, _input: string, _limits: PdaLimits = DEFAULT_LIMITS): PdaResult {
+  // tire os _ dos nomes quando for usar
   throw new Error('não implementado')
 }
