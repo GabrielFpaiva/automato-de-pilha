@@ -67,6 +67,7 @@ export const Stacks: React.FC<StacksProps> = ({ automaton, input, copies, lanes,
               <h3 className="mt-2 text-lg font-bold" style={{ color }}>
                 {copy.id} em {state}
               </h3>
+              {copy.parentId && <p className="text-sm text-faded">nasceu de {copy.parentId}</p>}
               <p className="leading-snug">{explainMove(copy, automaton)}</p>
               {outcome && (
                 <p className={`mt-1 font-semibold leading-snug ${copy.status === 'aceita' ? 'text-accept' : 'text-reject'}`}>
