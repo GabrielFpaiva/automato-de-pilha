@@ -1,0 +1,27 @@
+{
+  "name": "linguagens-regulares",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "tsc": "tsc --noEmit",
+    "test": "bun test src/core/types.test.ts src/core/simulator.test.ts src/core/nfaToDfa.test.ts src/core/minimizeDfa.test.ts src/core/regexToNfa.test.ts src/core/regexEngine.test.ts src/core/equivalence.test.ts"
+  },
+  "dependencies": {
+    "lucide-react": "1.47.0",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.3",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.5",
+    "@vitejs/plugin-react": "6.1.2",
+    "tailwindcss": "4.3.3",
+    "typescript": "5.9.3",
+    "vite": "8.3.0"
+  }
+}
