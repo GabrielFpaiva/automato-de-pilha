@@ -11,15 +11,14 @@ import {
   Upload,
 } from 'lucide-react'
 import React, { useRef, useState } from 'react'
+import { fromPdaJson, toPdaJson } from '../core/pdaJson'
 import { exportAutomatonToSvg } from '../core/svgExport'
 import {
   type Automaton,
   autoLayoutAutomaton,
   groupEdges,
   EPSILON,
-  fromJsonString,
   parseTransitionLabel,
-  toProfessorJson,
   transitionLabel,
 } from '../core/types'
 
@@ -256,7 +255,7 @@ export const AutomatonCanvas: React.FC<AutomatonCanvasProps> = ({
   }
 
   const openJsonModal = () => {
-    setJsonText(toProfessorJson(automaton, false))
+    setJsonText(toPdaJson(automaton))
     setJsonError(null)
     setJsonModalOpen(true)
   }
@@ -264,7 +263,7 @@ export const AutomatonCanvas: React.FC<AutomatonCanvasProps> = ({
   const handleImportJson = () => {
     if (!onChange) return
     try {
-      const imported = fromJsonString(jsonText)
+      const imported = fromPdaJson(jsonText)
       onChange(imported)
       setJsonModalOpen(false)
     } catch (err) {
@@ -728,7 +727,7 @@ export const AutomatonCanvas: React.FC<AutomatonCanvasProps> = ({
         </svg>
       </div>
 
-      {/* Modal de Exportação / Importação JSON (Formato da Seção 2.1 do PDF) */}
+      {/* Modal de exportação e importação JSON */}
       {jsonModalOpen && (
         <div className="border-t border-neutral-200 bg-white p-4">
           <div className="flex items-center justify-between mb-2">
@@ -737,9 +736,9 @@ export const AutomatonCanvas: React.FC<AutomatonCanvasProps> = ({
                 JSON do autômato
               </h4>
               <p className="text-xs text-neutral-500">
-                Compatível com o formato da página 3 do PDF:{' '}
+                Formato (vazio = ε):{' '}
                 <code className="text-neutral-700">
-                  {'{ "q0": { "a": "q1", "b": "q0" }, ... }'}
+                  {'{ "inicial": "q1", "aceitacao": ["q4"], "transicoes": [{ "de": "q1", "le": "", "desempilha": "", "empilha": "$", "para": "q2" }] }'}
                 </code>
               </p>
             </div>
