@@ -1,4 +1,4 @@
-import { type Automaton, autoLayoutAutomaton, EPSILON, normalizeSymbol } from './types'
+import { type Automaton, autoLayoutAutomaton, EPSILON, normalizeSymbol, singleSymbol } from './types'
 
 interface PdaJson {
   inicial: string
@@ -48,8 +48,8 @@ export function fromPdaJson(text: string): Automaton {
       id: `t${i + 1}`,
       from: r.de,
       to: r.para,
-      symbol: normalizeSymbol(String(r.le ?? '')),
-      pop: normalizeSymbol(String(r.desempilha ?? '')),
+      symbol: singleSymbol(String(r.le ?? ''), 'lê'),
+      pop: singleSymbol(String(r.desempilha ?? ''), 'desempilha'),
       push: normalizeSymbol(String(r.empilha ?? '')),
     }
   })

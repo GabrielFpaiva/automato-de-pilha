@@ -29,6 +29,11 @@ describe('parseTransitionLabel', () => {
     expect(() => parseTransitionLabel('a X')).toThrow('Use o formato')
   })
 
+  it('recusa ler ou desempilhar mais de um símbolo', () => {
+    expect(() => parseTransitionLabel('ab, X → Y')).toThrow('um símbolo só')
+    expect(() => parseTransitionLabel('a, XY → Y')).toThrow('um símbolo só')
+  })
+
   it('recusa texto sem vírgula', () => {
     expect(() => parseTransitionLabel('a → B')).toThrow('Use o formato')
   })

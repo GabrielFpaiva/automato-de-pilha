@@ -145,6 +145,13 @@ export function transitionLabel(t: Pick<AutomatonTransition, 'symbol' | 'pop' | 
   return `${t.symbol}, ${t.pop} → ${t.push}`
 }
 
+/** Normaliza o que a transição lê ou desempilha: ε ou um símbolo só (a simulação compara com um caractere). */
+export function singleSymbol(value: string, field: 'lê' | 'desempilha'): string {
+  const sym = normalizeSymbol(value)
+  if (sym !== EPSILON && [...sym].length > 1) throw new Error(`"${field}" tem que ser um símbolo só ou ε, não "${sym}".`)
+  return sym
+}
+
 const LABEL_FORMAT = 'Use o formato "a, X → YZ" (lê, desempilha → empilha).'
 
 /** Lê uma ou mais transições no formato `a, X → YZ`, separadas por `;`. Campo vazio é ε. */
@@ -157,7 +164,7 @@ export function parseTransitionLabel(text: string): Array<{ symbol: string; pop:
       if (arrow.length !== 2) throw new Error(LABEL_FORMAT)
       const comma = arrow[0]!.split(',')
       if (comma.length !== 2) throw new Error(LABEL_FORMAT)
-      return { symbol: normalizeSymbol(comma[0]!), pop: normalizeSymbol(comma[1]!), push: normalizeSymbol(arrow[1]!) }
+      return { symbol: singleSymbol(comma[0]!, 'lê'), pop: singleSymbol(comma[1]!, 'desempilha'), push: normalizeSymbol(arrow[1]!) }
     })
 }
 

@@ -40,6 +40,12 @@ describe('JSON de autômato de pilha', () => {
     expect(() => fromPdaJson('{ isso não é json')).toThrow('O texto não é um JSON válido.')
   })
 
+  it('recusa "le" ou "desempilha" com mais de um símbolo', () => {
+    const json = (le: string, desempilha: string) => JSON.stringify({ inicial: 'q0', aceitacao: [], transicoes: [{ de: 'q0', le, desempilha, empilha: '', para: 'q0' }] })
+    expect(() => fromPdaJson(json('ab', ''))).toThrow('um símbolo só')
+    expect(() => fromPdaJson(json('a', 'XY'))).toThrow('um símbolo só')
+  })
+
   it('recusa transição sem "de" ou "para"', () => {
     expect(() => fromPdaJson(JSON.stringify({ inicial: 'q0', aceitacao: [], transicoes: [{ le: 'a' }] }))).toThrow('Transição 1 sem "de" ou "para".')
   })
