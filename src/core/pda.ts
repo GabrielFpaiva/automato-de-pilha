@@ -36,16 +36,16 @@ export interface PdaResult {
  * Escrito pelo Gabriel: as regras estão em docs/superpowers/plans/2026-12-04-automato-de-pilha.md (Task 1)
  * e em src/core/pda.test.ts.
  */
-export function simulatePda(_automaton: Automaton, _input: string, _limits: PdaLimits = DEFAULT_LIMITS): PdaResult {
-  const initialStates = _automaton.states.filter((state) => state.isInitial)
+export function simulatePda(automaton: Automaton, input: string, limits: PdaLimits = DEFAULT_LIMITS): PdaResult {
+  const initialStates = automaton.states.filter((state) => state.isInitial)
   if (initialStates.length === 0) {
     return { verdict: 'rejeita', steps: [], reason: 'O autômato não tem estado inicial.' }
   }
 
-  const acceptingStates = new Set(_automaton.states.filter((state) => state.isAccepting).map((state) => state.id))
-  const applicableTransitions = (copy: PdaCopy) => _automaton.transitions.filter((transition) =>
+  const acceptingStates = new Set(automaton.states.filter((state) => state.isAccepting).map((state) => state.id))
+  const applicableTransitions = (copy: PdaCopy) => automaton.transitions.filter((transition) =>
     transition.from === copy.stateId &&
-    (transition.symbol === EPSILON || transition.symbol === _input[copy.pos]) &&
+    (transition.symbol === EPSILON || transition.symbol === input[copy.pos]) &&
     (transition.pop === EPSILON || transition.pop === copy.stack[0]),
   )
 
@@ -63,7 +63,7 @@ export function simulatePda(_automaton: Automaton, _input: string, _limits: PdaL
 
   while (true) {
     for (const copy of copies) {
-      copy.status = copy.pos === _input.length && acceptingStates.has(copy.stateId)
+      copy.status = copy.pos === input.length && acceptingStates.has(copy.stateId)
         ? 'aceita'
         : applicableTransitions(copy).length === 0 ? 'morta' : 'viva'
     }
@@ -71,7 +71,7 @@ export function simulatePda(_automaton: Automaton, _input: string, _limits: PdaL
 
     if (copies.some((copy) => copy.status === 'aceita')) return { verdict: 'aceita', steps }
     if (!copies.some((copy) => copy.status === 'viva')) return { verdict: 'rejeita', steps }
-    if (steps.length > _limits.maxSteps) {
+    if (steps.length > limits.maxSteps) {
       return { verdict: 'inconclusivo', steps, reason: 'Limite de passos atingido.' }
     }
 
@@ -95,7 +95,7 @@ export function simulatePda(_automaton: Automaton, _input: string, _limits: PdaL
           viaTransitionId: transition.id,
           status: 'viva',
         })
-        if (children.length > _limits.maxCopies) {
+        if (children.length > limits.maxCopies) {
           return { verdict: 'inconclusivo', steps, reason: 'Limite de cópias atingido.' }
         }
       }
