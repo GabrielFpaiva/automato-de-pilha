@@ -15,10 +15,12 @@ import { exportAutomatonToSvg } from '../core/svgExport'
 import {
   type Automaton,
   autoLayoutAutomaton,
+  groupEdges,
   EPSILON,
   fromJsonString,
-  normalizeSymbol,
+  parseTransitionLabel,
   toProfessorJson,
+  transitionLabel,
 } from '../core/types'
 
 export type EditorTool = 'select' | 'add-state' | 'add-transition'
@@ -28,19 +30,34 @@ interface AutomatonCanvasProps {
   onChange?: (next: Automaton) => void
   readOnly?: boolean
   activeStateIds?: string[]
-  activeTransitions?: Array<{ from: string; to: string; symbol: string }>
+  activeTransitionIds?: string[]
   height?: number
   title?: string
 }
 
 const RADIUS = 28
 
+const EdgeLabel: React.FC<{ lines: string[]; x: number; top: number; active: boolean }> = ({ lines, x, top, active }) => (
+  <text
+    x={x}
+    y={top + 3}
+    textAnchor="middle"
+    className={`text-xs font-mono font-semibold ${active ? 'fill-neutral-900' : 'fill-neutral-800'}`}
+  >
+    {lines.map((line, i) => (
+      <tspan key={line} x={x} dy={i === 0 ? 12 : 15}>
+        {line}
+      </tspan>
+    ))}
+  </text>
+)
+
 export const AutomatonCanvas: React.FC<AutomatonCanvasProps> = ({
   automaton,
   onChange,
   readOnly = false,
   activeStateIds = [],
-  activeTransitions = [],
+  activeTransitionIds = [],
   height = 430,
   title,
 }) => {
@@ -53,7 +70,8 @@ export const AutomatonCanvas: React.FC<AutomatonCanvasProps> = ({
     from: string
     to: string
   } | null>(null)
-  const [symbolInput, setSymbolInput] = useState('a')
+  const [symbolInput, setSymbolInput] = useState('a, ε → A')
+  const [transitionError, setTransitionError] = useState<string | null>(null)
   const [jsonModalOpen, setJsonModalOpen] = useState(false)
   const [jsonText, setJsonText] = useState('')
   const [jsonError, setJsonError] = useState<string | null>(null)
@@ -61,10 +79,7 @@ export const AutomatonCanvas: React.FC<AutomatonCanvasProps> = ({
   const activeSet = new Set(activeStateIds)
   const stateMap = new Map(automaton.states.map((s) => [s.id, s]))
 
-  const isEdgeActive = (from: string, to: string, symbols: string[]) =>
-    activeTransitions.some(
-      (t) => t.from === from && t.to === to && symbols.includes(t.symbol),
-    )
+  const isEdgeActive = (ids: string[]) => ids.some((id) => activeTransitionIds.includes(id))
 
   const getSvgCoords = (e: React.MouseEvent<SVGSVGElement>) => {
     const svg = svgRef.current
@@ -155,22 +170,29 @@ export const AutomatonCanvas: React.FC<AutomatonCanvasProps> = ({
   const confirmAddTransition = (e: React.FormEvent) => {
     e.preventDefault()
     if (!pendingTransitionTarget || !onChange) return
-    const rawParts = symbolInput.split(',').map((p) => normalizeSymbol(p))
+    let parts: ReturnType<typeof parseTransitionLabel>
+    try {
+      parts = parseTransitionLabel(symbolInput)
+    } catch (err) {
+      setTransitionError(err instanceof Error ? err.message : 'Transição inválida.')
+      return
+    }
+    setTransitionError(null)
     const newTransitions = [...automaton.transitions]
 
-    for (const sym of rawParts) {
+    for (const part of parts) {
       const exists = newTransitions.some(
         (t) =>
           t.from === pendingTransitionTarget.from &&
           t.to === pendingTransitionTarget.to &&
-          t.symbol === sym,
+          transitionLabel(t) === transitionLabel(part),
       )
       if (!exists) {
         newTransitions.push({
           id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           from: pendingTransitionTarget.from,
           to: pendingTransitionTarget.to,
-          symbol: sym,
+          ...part,
         })
       }
     }
@@ -251,16 +273,7 @@ export const AutomatonCanvas: React.FC<AutomatonCanvasProps> = ({
   }
 
   // Agrupa arestas (from, to)
-  const groupedEdges = new Map<string, { from: string; to: string; symbols: string[] }>()
-  for (const t of automaton.transitions) {
-    const key = `${t.from}:::${t.to}`
-    const existing = groupedEdges.get(key)
-    if (existing) {
-      if (!existing.symbols.includes(t.symbol)) existing.symbols.push(t.symbol)
-    } else {
-      groupedEdges.set(key, { from: t.from, to: t.to, symbols: [t.symbol] })
-    }
-  }
+  const groupedEdges = groupEdges(automaton.transitions)
 
   const selectedState = automaton.states.find((s) => s.id === selectedStateId)
 
@@ -429,18 +442,19 @@ export const AutomatonCanvas: React.FC<AutomatonCanvasProps> = ({
               type="text"
               value={symbolInput}
               onChange={(e) => setSymbolInput(e.target.value)}
-              placeholder="Símbolo (ex: a, b ou ε)"
-              className="w-36 rounded border border-neutral-300 bg-white px-2 py-1 text-xs text-neutral-900 focus:outline-none"
+              placeholder="a, X → YZ"
+              className="w-44 rounded border border-neutral-300 bg-white px-2 py-1 text-xs text-neutral-900 focus:outline-none"
               autoFocus
             />
             <button
               type="button"
-              onClick={() => setSymbolInput(EPSILON)}
+              onClick={() => setSymbolInput((v) => v + EPSILON)}
               className="rounded bg-neutral-100 px-2 py-1 text-neutral-900 hover:bg-neutral-200"
             >
               Inserir {EPSILON}
             </button>
           </div>
+          {transitionError && <span className="text-red-600">{transitionError}</span>}
           <div className="flex items-center gap-2">
             <button
               type="submit"
@@ -524,10 +538,12 @@ export const AutomatonCanvas: React.FC<AutomatonCanvasProps> = ({
             const toState = stateMap.get(edge.to)
             if (!fromState || !toState) return null
 
-            const active = isEdgeActive(edge.from, edge.to, edge.symbols)
+            const active = isEdgeActive(edge.ids)
             const strokeColor = active ? '#1D1D1F' : '#A1A1A6'
             const marker = active ? 'url(#arrow-active)' : 'url(#arrow-normal)'
-            const label = edge.symbols.join(', ')
+            const label = edge.labels.join(' | ')
+            const boxW = Math.max(...edge.labels.map((l) => l.length)) * 7.2 + 16
+            const boxH = edge.labels.length * 15 + 6
 
             if (edge.from === edge.to) {
               const x = fromState.x
@@ -558,26 +574,16 @@ export const AutomatonCanvas: React.FC<AutomatonCanvasProps> = ({
                     markerEnd={marker}
                   />
                   <rect
-                    x={x - (label.length * 4 + 10)}
-                    y={y - RADIUS - 56}
-                    width={label.length * 8 + 20}
-                    height={20}
+                    x={x - boxW / 2}
+                    y={y - RADIUS - 36 - boxH}
+                    width={boxW}
+                    height={boxH}
                     rx={6}
                     fill="#FFFFFF"
                     stroke={active ? '#1D1D1F' : '#D2D2D7'}
                     strokeWidth={1}
                   />
-                  <text
-                    x={x}
-                    y={y - RADIUS - 46}
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    className={`text-xs font-mono font-semibold ${
-                      active ? 'fill-neutral-900' : 'fill-neutral-800'
-                    }`}
-                  >
-                    {label}
-                  </text>
+                  <EdgeLabel lines={edge.labels} x={x} top={y - RADIUS - 36 - boxH} active={active} />
                 </g>
               )
             }
@@ -628,26 +634,16 @@ export const AutomatonCanvas: React.FC<AutomatonCanvasProps> = ({
                   markerEnd={marker}
                 />
                 <rect
-                  x={labelX - (label.length * 4 + 10)}
-                  y={labelY - 10}
-                  width={label.length * 8 + 20}
-                  height={20}
+                  x={labelX - boxW / 2}
+                  y={labelY - boxH / 2}
+                  width={boxW}
+                  height={boxH}
                   rx={6}
                   fill="#FFFFFF"
                   stroke={active ? '#1D1D1F' : '#D2D2D7'}
                   strokeWidth={1}
                 />
-                <text
-                  x={labelX}
-                  y={labelY}
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                  className={`text-xs font-mono font-semibold ${
-                    active ? 'fill-neutral-900' : 'fill-neutral-800'
-                  }`}
-                >
-                  {label}
-                </text>
+                <EdgeLabel lines={edge.labels} x={labelX} top={labelY - boxH / 2} active={active} />
               </g>
             )
           })}

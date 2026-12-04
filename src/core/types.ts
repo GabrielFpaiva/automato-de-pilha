@@ -160,3 +160,16 @@ export function parseTransitionLabel(text: string): Array<{ symbol: string; pop:
       return { symbol: normalizeSymbol(comma[0]!), pop: normalizeSymbol(comma[1]!), push: normalizeSymbol(arrow[1]!) }
     })
 }
+
+/** Junta as transições de cada par (origem, destino) numa aresta com um rótulo por linha. */
+export function groupEdges(transitions: AutomatonTransition[]) {
+  const groups = new Map<string, { from: string; to: string; labels: string[]; ids: string[] }>()
+  for (const t of transitions) {
+    const key = `${t.from}:::${t.to}`
+    const group = groups.get(key) ?? { from: t.from, to: t.to, labels: [], ids: [] }
+    if (!group.labels.includes(transitionLabel(t))) group.labels.push(transitionLabel(t))
+    group.ids.push(t.id)
+    groups.set(key, group)
+  }
+  return groups
+}

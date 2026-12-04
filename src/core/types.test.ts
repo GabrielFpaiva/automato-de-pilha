@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { EPSILON, parseTransitionLabel, transitionLabel } from './types'
+import { EPSILON, groupEdges, parseTransitionLabel, transitionLabel } from './types'
 
 const t = (symbol: string, pop: string, push: string) => ({ id: 't', from: 'q0', to: 'q1', symbol, pop, push })
 
@@ -31,5 +31,17 @@ describe('parseTransitionLabel', () => {
 
   it('recusa texto sem vírgula', () => {
     expect(() => parseTransitionLabel('a → B')).toThrow('Use o formato')
+  })
+})
+
+describe('groupEdges', () => {
+  it('junta as transições do mesmo par num grupo, com um rótulo por transição diferente', () => {
+    const g = groupEdges([
+      { id: 't1', from: 'q0', to: 'q1', symbol: 'a', pop: EPSILON, push: 'A' },
+      { id: 't2', from: 'q0', to: 'q1', symbol: 'b', pop: 'A', push: EPSILON },
+      { id: 't3', from: 'q1', to: 'q0', symbol: 'a', pop: EPSILON, push: 'A' },
+    ])
+    expect(g.get('q0:::q1')).toEqual({ from: 'q0', to: 'q1', labels: ['a, ε → A', 'b, A → ε'], ids: ['t1', 't2'] })
+    expect(g.size).toBe(2)
   })
 })

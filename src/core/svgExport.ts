@@ -1,4 +1,4 @@
-import type { Automaton } from './types'
+import { type Automaton, groupEdges } from './types'
 
 const STATE_RADIUS = 28
 
@@ -22,16 +22,7 @@ export function exportAutomatonToSvg(
   const stateMap = new Map(automaton.states.map((s) => [s.id, s]))
 
   // Agrupa múltiplos símbolos na mesma aresta (from -> to)
-  const groupedEdges = new Map<string, { from: string; to: string; symbols: string[] }>()
-  for (const t of automaton.transitions) {
-    const key = `${t.from}:::${t.to}`
-    const existing = groupedEdges.get(key)
-    if (existing) {
-      if (!existing.symbols.includes(t.symbol)) existing.symbols.push(t.symbol)
-    } else {
-      groupedEdges.set(key, { from: t.from, to: t.to, symbols: [t.symbol] })
-    }
-  }
+  const groupedEdges = groupEdges(automaton.transitions)
 
   const edgeElements: string[] = []
 
@@ -40,7 +31,8 @@ export function exportAutomatonToSvg(
     const toState = stateMap.get(edge.to)
     if (!fromState || !toState) continue
 
-    const label = escapeXml(edge.symbols.join(', '))
+    const lines = edge.labels.map(escapeXml)
+    const tspans = (x: number) => lines.map((l, i) => `<tspan x="${x}" dy="${i === 0 ? 0 : 15}">${l}</tspan>`).join('')
 
     if (edge.from === edge.to) {
       // Self-loop acima do estado
@@ -57,7 +49,7 @@ export function exportAutomatonToSvg(
 
       edgeElements.push(
         `<path d="M ${startX} ${startY} C ${ctrl1X} ${ctrl1Y}, ${ctrl2X} ${ctrl2Y}, ${endX} ${endY}" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#arrow)" />`,
-        `<text x="${x}" y="${y - STATE_RADIUS - 44}" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="#FFFFFF">${label}</text>`,
+        `<text x="${x}" y="${y - STATE_RADIUS - 44 - (lines.length - 1) * 15}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="13" font-weight="600" fill="#1D1D1F">${tspans(x)}</text>`,
       )
       continue
     }
@@ -89,7 +81,7 @@ export function exportAutomatonToSvg(
 
     edgeElements.push(
       `<path d="M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${midX.toFixed(1)} ${midY.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#arrow)" />`,
-      `<text x="${labelX.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="#FFFFFF">${label}</text>`,
+      `<text x="${labelX.toFixed(1)}" y="${(labelY - (lines.length - 1) * 7.5 + 4).toFixed(1)}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="13" font-weight="600" fill="#1D1D1F">${tspans(Number(labelX.toFixed(1)))}</text>`,
     )
   }
 
@@ -104,17 +96,17 @@ export function exportAutomatonToSvg(
     }
 
     stateElements.push(
-      `<circle cx="${s.x}" cy="${s.y}" r="${STATE_RADIUS}" fill="#ffffff" stroke="#E5E5EA" stroke-width="2.2" />`,
+      `<circle cx="${s.x}" cy="${s.y}" r="${STATE_RADIUS}" fill="#ffffff" stroke="#1D1D1F" stroke-width="2.2" />`,
     )
 
     if (s.isAccepting) {
       stateElements.push(
-        `<circle cx="${s.x}" cy="${s.y}" r="${STATE_RADIUS - 5}" fill="none" stroke="#E5E5EA" stroke-width="1.8" />`,
+        `<circle cx="${s.x}" cy="${s.y}" r="${STATE_RADIUS - 5}" fill="none" stroke="#1D1D1F" stroke-width="1.8" />`,
       )
     }
 
     stateElements.push(
-      `<text x="${s.x}" y="${s.y}" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">${escapeXml(s.label)}</text>`,
+      `<text x="${s.x}" y="${s.y}" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#1D1D1F">${escapeXml(s.label)}</text>`,
     )
   }
 
